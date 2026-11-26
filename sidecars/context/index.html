@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Context Usage</title>
+<title>上下文与用量统计</title>
 <script src="/preload.js"></script>
 <style>
   :root {
@@ -13,19 +13,22 @@
     --c-tool: #f9ab00;
     --c-custom: #c58af9;
     --c-sysmsg: #f28b82;
+    --c-green: #81c995;
+    --c-amber: #fdd663;
     --fg: var(--foreground, #e3e3e3);
     --dim: var(--muted-foreground, #9aa0a6);
     --line: var(--border, rgba(127, 127, 127, .25));
+    --card: color-mix(in srgb, var(--fg) 4%, transparent);
+    --card-hover: color-mix(in srgb, var(--fg) 7%, transparent);
     --empty: color-mix(in srgb, var(--dim) 28%, transparent);
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
     color: var(--fg);
-    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", Roboto, sans-serif;
     -webkit-font-smoothing: antialiased;
   }
-  /* thin overlay-style scrollbar instead of the platform default */
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
   ::-webkit-scrollbar-button { display: none; }
@@ -37,43 +40,258 @@
   }
   ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--dim) 55%, transparent); }
 
-  /* preload.js zeroes the body's padding, so the page padding lives here */
-  main { padding: 12px 14px 18px; }
+  main { padding: 10px 14px 18px; }
   .dim { color: var(--dim); }
+  .green { color: var(--c-green); }
   .num { font-variant-numeric: tabular-nums; }
+
+  /* top navigation */
+  .nav {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .nav-right { display: flex; align-items: center; gap: 4px; }
+  .tabs {
+    display: inline-flex;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .tab {
+    border: 0;
+    background: transparent;
+    color: var(--dim);
+    padding: 3px 8px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .tab:hover { color: var(--fg); }
+  .tab.active {
+    background: color-mix(in srgb, var(--fg) 13%, transparent);
+    color: var(--fg);
+  }
+
+  button {
+    font: inherit; font-size: 12px; color: var(--dim); cursor: pointer; white-space: nowrap;
+    background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 3px 7px;
+  }
+  button:hover { color: var(--fg); border-color: var(--dim); }
+  button.primary {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--c-agent) 28%, transparent);
+    border-color: color-mix(in srgb, var(--c-agent) 55%, transparent);
+  }
+  button.primary:hover { background: color-mix(in srgb, var(--c-agent) 40%, transparent); }
+  button.active-pill {
+    color: var(--fg);
+    background: color-mix(in srgb, var(--fg) 12%, transparent);
+    border-color: color-mix(in srgb, var(--fg) 30%, transparent);
+  }
 
   /* header */
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
   .model { font-size: 12px; color: var(--dim); display: flex; align-items: center; gap: 6px; }
   .live { width: 6px; height: 6px; border-radius: 50%; background: var(--empty); flex: none; }
-  .live.on { background: #81c995; }
-  .usage { margin: 2px 0 12px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+  .live.on { background: var(--c-green); }
+  .usage { margin: 2px 0 10px; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
   .usage .big { font-size: 24px; font-weight: 600; letter-spacing: -.01em; }
   .usage .of { color: var(--dim); }
   .usage .pct { margin-left: auto; font-size: 13px; font-weight: 600; }
-  button {
-    font: inherit; font-size: 12px; color: var(--dim); cursor: pointer; white-space: nowrap;
-    background: transparent; border: 1px solid var(--line); border-radius: 6px; padding: 3px 8px;
-  }
-  button:hover { color: var(--fg); border-color: var(--dim); }
 
   /* grid: each dot is 1% of the context window */
-  .grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; max-width: 320px; margin-bottom: 4px; }
+  .grid { display: grid; grid-template-columns: repeat(20, 1fr); gap: 4px; max-width: 320px; margin-bottom: 6px; }
   .dot { aspect-ratio: 1; border-radius: 50%; background: var(--empty); }
-  .legend { font-size: 11px; color: var(--dim); margin-bottom: 4px; }
 
-  /* sections */
-  section { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 10px; }
-  h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 6px; display: flex; justify-content: space-between; }
+  /* compact summary strip on Context tab */
+  .strip {
+    margin-top: 10px;
+    padding: 8px 10px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    cursor: pointer;
+    transition: background .12s ease;
+  }
+  .strip:hover { background: var(--card-hover); }
+  .strip .k { font-size: 10.5px; color: var(--dim); letter-spacing: .02em; }
+  .strip .v { font-size: 13.5px; font-weight: 600; margin-top: 1px; }
+  .strip .s { font-size: 11px; color: var(--dim); }
+  .strip-2 { grid-template-columns: repeat(2, 1fr); margin-top: 7px; }
+
+  /* quota cards */
+  .qcard {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 11px;
+    margin-bottom: 10px;
+  }
+  .qhead { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; }
+  .qtitle { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 6px; }
+  .qtag { font-size: 10.5px; line-height: 1.5; font-weight: 500; white-space: nowrap; flex-shrink: 0; color: var(--dim); border: 1px solid var(--line); border-radius: 999px; padding: 0 7px; }
+  .qtag.q-live { color: var(--c-green); border-color: color-mix(in srgb, var(--c-green) 45%, transparent); }
+  .qtag.q-manual { color: var(--c-amber); border-color: color-mix(in srgb, var(--c-amber) 50%, transparent); }
+  .qtag.q-win { color: var(--c-agent); border-color: color-mix(in srgb, var(--c-agent) 45%, transparent); }
+  .qsummary { border-color: color-mix(in srgb, var(--c-agent) 38%, var(--line)); }
+  .qchips { display: flex; flex-wrap: wrap; gap: 4px; margin: 5px 0 7px; }
+  .qchip {
+    font-size: 10.5px; line-height: 1.45; color: var(--dim);
+    background: color-mix(in srgb, var(--fg) 6%, transparent);
+    border: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+    border-radius: 5px; padding: 1px 6px; white-space: nowrap;
+  }
+  .qunused { font-size: 11px; color: var(--dim); margin-top: 4px; }
+  .qbar { position: relative; height: 9px; border-radius: 999px; background: var(--empty); overflow: visible; margin: 6px 0; }
+  .qbar-fill { height: 100%; border-radius: 999px; transition: width .2s ease; }
+  .qbar-pace { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--fg); opacity: .55; border-radius: 1px; pointer-events: none; }
+  .qgrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
+  .qgrid .k { font-size: 10.5px; color: var(--dim); }
+  .qgrid .v { font-size: 14px; font-weight: 600; margin-top: 1px; }
+  .qmeta { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; font-size: 11px; color: var(--dim); margin-top: 7px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--line) 50%, transparent); }
+  .qform {
+    margin-top: 8px; padding-top: 8px;
+    border-top: 1px dashed var(--line);
+    display: grid; grid-template-columns: 1fr 1fr; gap: 6px;
+  }
+  .qform label { font-size: 11px; color: var(--dim); display: flex; flex-direction: column; gap: 3px; }
+  .qform input {
+    font: inherit; font-size: 11.5px; color: var(--fg);
+    background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 3px 5px;
+  }
+  .qform-actions { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 6px; margin-top: 2px; }
+
+  /* KPI cards */
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 9px 10px;
+  }
+  .kpi .k { font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 4px; }
+  .kpi .v { font-size: 20px; font-weight: 600; letter-spacing: -.01em; margin: 2px 0; }
+  .kpi .s { font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* range selector */
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .pills { display: flex; gap: 4px; flex-wrap: wrap; }
+  .pill { padding: 2px 8px; font-size: 11.5px; border-radius: 999px; }
+  .custom-range {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+    margin: -2px 0 10px; padding: 7px 8px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 7px;
+  }
+  .custom-range input[type="date"] {
+    font: inherit; font-size: 11.5px; color: var(--fg);
+    background: transparent; border: 1px solid var(--line); border-radius: 5px; padding: 2px 5px;
+  }
+
+  /* cache bar */
+  .bar-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--empty);
+    overflow: hidden;
+    display: flex;
+    margin: 6px 0 6px;
+  }
+  .bar-seg { height: 100%; }
+  .bar-legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11.5px; color: var(--dim); }
+  .bar-legend span { display: inline-flex; align-items: center; gap: 5px; }
+
+  /* daily bar chart */
+  .chart-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+  .chart-wrap {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 10px 8px 6px;
+  }
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 3px;
+    height: 84px;
+    padding: 0 2px;
+  }
+  .bar-col {
+    flex: 1;
+    min-width: 4px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    cursor: pointer;
+    position: relative;
+  }
+  .bar-fill {
+    width: 100%;
+    max-width: 24px;
+    border-radius: 3px 3px 1px 1px;
+    background: var(--c-agent);
+    transition: opacity .12s ease;
+    min-height: 2px;
+  }
+  .bar-fill.zero { background: var(--empty); min-height: 2px; opacity: .5; }
+  .bar-col:hover .bar-fill { opacity: .8; }
+  .chart-axis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    color: var(--dim);
+    margin-top: 5px;
+  }
+  .chart-tip {
+    font-size: 11px;
+    color: var(--dim);
+    margin-top: 4px;
+    min-height: 15px;
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  /* sections & rows */
+  section { border-top: 1px solid var(--line); margin-top: 13px; padding-top: 10px; }
+  h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim); margin: 0 0 6px; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   h2 .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
   .note { font-size: 12px; color: var(--dim); margin: -2px 0 8px; }
   .group + .group { margin-top: 8px; }
-  .row { display: grid; grid-template-columns: 10px 1fr auto 42px; align-items: center; gap: 8px; padding: 2.5px 0; }
+  .row { display: grid; grid-template-columns: 10px 1fr auto 46px; align-items: center; gap: 8px; padding: 2.5px 0; }
   .row .tok { text-align: right; }
   .row .p { text-align: right; color: var(--dim); font-size: 12px; }
-  .mark { width: 8px; height: 8px; border-radius: 50%; }
+  .mark { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
   .mark.sq { border-radius: 2px; }
   .mark.free { background: transparent; border: 1.5px solid var(--empty); }
+
+  /* tables for models / conversations / calls */
+  .list-item {
+    padding: 5px 0;
+    border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+  }
+  .list-item:last-child { border-bottom: 0; }
+  .list-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .list-name { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .list-cost { font-weight: 600; white-space: nowrap; }
+  .list-sub { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--dim); margin-top: 1px; }
 
   .files li { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding: 3px 0; }
   .files .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -81,18 +299,38 @@
   .files .tok { color: var(--dim); font-size: 12px; align-self: start; }
   ul { list-style: none; margin: 0; padding: 0; }
   .ck-main { display: flex; justify-content: space-between; gap: 8px; }
-  .badge { font-size: 11px; color: #81c995; border: 1px solid color-mix(in srgb, #81c995 40%, transparent); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
+  .badge { font-size: 11px; color: var(--c-green); border: 1px solid color-mix(in srgb, var(--c-green) 40%, transparent); border-radius: 999px; padding: 0 7px; white-space: nowrap; }
 
-  .empty { margin: 48px 8px; text-align: center; color: var(--dim); }
+  /* pricing editor */
+  .pricing-table { width: 100%; border-collapse: collapse; font-size: 11.5px; margin-top: 6px; }
+  .pricing-table th { text-align: left; color: var(--dim); font-weight: 500; padding: 4px 3px; border-bottom: 1px solid var(--line); }
+  .pricing-table th.r, .pricing-table td.r { text-align: right; }
+  .pricing-table td { padding: 4px 3px; border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent); }
+  .pricing-table input {
+    width: 100%;
+    font: inherit;
+    font-size: 11.5px;
+    color: var(--fg);
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    padding: 2px 4px;
+    text-align: right;
+  }
+  .pricing-table input.txt { text-align: left; }
+  .pricing-actions { display: flex; gap: 6px; margin-top: 10px; justify-content: space-between; flex-wrap: wrap; }
+
+  .empty { margin: 40px 8px; text-align: center; color: var(--dim); }
   footer { margin-top: 16px; font-size: 11px; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 </style>
 </head>
 <body>
-<main id="main"><p class="empty">Loading…</p></main>
+<main id="main"><p class="empty">加载中…</p></main>
 
 <script>
 (() => {
   const POLL_MS = 3000;
+  const LANG_KEY = 'desktop-context-lang';
   const SEGMENT_COLORS = ['var(--c-system)', 'var(--c-user)', 'var(--c-agent)', 'var(--c-tool)', 'var(--c-custom)'];
   const CONVERSATION = { user: 'var(--c-user)', agent: 'var(--c-agent)', tool: 'var(--c-tool)', system_messages: 'var(--c-sysmsg)' };
   const SYSTEM = new Set(['system_prompt', 'system_tools', 'system_overhead']);
@@ -100,21 +338,552 @@
   const conversationId = (window.sidecar && window.sidecar.conversationId) || params.get('conversationId') || '';
   const doFetch = (window.sidecar && window.sidecar.fetch) || fetch;
   const main = document.getElementById('main');
-  let workspace = '';
-  let report = null;
-  let lastJson = '';
 
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const I18N = {
+    zh: {
+      title: '上下文与用量统计',
+      tabContext: '上下文',
+      tabSession: '会话',
+      tabQuota: '限额',
+      tabHistory: '历史',
+      ratesBtn: '费率 $',
+      ratesTitle: '配置每百万 Token 美元单价',
+      langSwitch: 'EN',
+      langTitle: 'Switch to English',
+      loadingContext: '正在加载上下文…',
+      loadingSession: '正在加载会话用量…',
+      loadingQuota: '正在计算 5h / 1周限额…',
+      loadingHistory: '正在扫描历史会话…',
+      loadingPricing: '正在加载费率表…',
+      quotaFailed: '加载限额统计失败：',
+      quota5h: '5 小时限额',
+      quota1w: '1 周限额',
+      quotaStrip5h: '5h 预估额度',
+      quotaStrip1w: '1周 预估额度',
+      quotaStripTitle: '点击查看 5h / 1周限额与校准设置',
+      srcLive: '实时同步',
+      srcManual: '手动校准',
+      srcRolling: '滚动窗口',
+      estLimit: '预估总额度',
+      windowSpent: '区间已用',
+      estRemain: '预估剩余',
+      needPct: '需已用 %',
+      lowConfHint: '用量 <5%，估算波动较大',
+      resetCountdown: (s) => `距重置 ${s}`,
+      resetSpan: (a, b) => `倒推上次重置 ${a} → 下次重置 ${b}`,
+      rollingSpan: (a) => `滚动统计自 ${a}（未获取到重置时间）`,
+      paceTip: (u, e) => `已用 ${u}% · 时间进度 ${e}%`,
+      calibrate: '校准',
+      cancel: '取消',
+      save: '保存',
+      autoMode: '恢复自动',
+      inputRemPct: '剩余百分比 (%)',
+      inputInDays: '距重置（天）',
+      inputInHours: '距重置（小时）',
+      inputNextReset: '或指定重置时间',
+      quotaGroupGemini: 'Gemini 模型',
+      quotaGroupClaude: 'Claude / OSS 模型',
+      remainPct: (p) => `剩余 ${p}%`,
+      usedPctLabel: (p) => `已用 ${p}%`,
+      refreshQuota: '刷新实时限额',
+      quotaFormulaNote: '预估总额度 = 倒推区间已用金额 ÷ 当前用量百分比',
+      noConversation: '请先打开一个会话以查看上下文与用量。',
+      noDatabase: '该会话暂无本地记录，请先发送一条消息。',
+      readFailed: '无法读取当前会话：',
+      sessionFailed: '加载会话用量失败：',
+      historyFailed: '加载历史统计失败：',
+      live: '实时同步',
+      copyText: '复制文本',
+      copyTitle: '复制与 CLI 相同格式的文本报告',
+      copied: '已复制',
+      unknown: '未知',
+      dotTitle: '每个圆点代表上下文窗口的 1%',
+      stripCost: '会话费用',
+      stripSaved: '已省',
+      stripCacheHit: '缓存命中',
+      stripCached: '已缓存',
+      stripMetered: '累计计量',
+      stripCalls: '次调用',
+      stripTitle: '点击查看当前会话的完整费用与缓存统计',
+      ctxBreakdown: '上下文分布',
+      freeSpace: '空闲空间',
+      ckBuffer: (t) => `检查点缓冲：${t} tokens（不计入当前上下文）`,
+      headingCompacted: '压缩后估算 · 下一轮自动更新',
+      headingAwaiting: '估算用量（等待模型生成）',
+      checkpoints: '检查点',
+      checkpointNum: (n) => `检查点 ${n}`,
+      inContext: '当前生效',
+      olderCheckpoints: (n) => `另有 ${n} 个历史检查点已摘要，不占当前上下文`,
+      knowledgeFiles: '知识文件',
+      artifactFiles: '产物文件',
+      skillFiles: '技能文件',
+      systemFiles: '系统文件',
+      autoLoaded: '自动加载',
+      convFolder: '会话目录',
+      related: '相关命令：/artifact · /skill · /rewind',
+      updatedAt: (t) => `更新于 ${t}`,
+      sessionHeader: '当前会话 · 美元估算',
+      swarmHeader: (n) => `Swarm 合计 · ${n} 个成员`,
+      swarmAll: (n) => `整个 Swarm (${n})`,
+      swarmSelf: '仅当前 Agent',
+      swarmMembersTitle: 'Swarm / 子代理成员明细',
+      swarmMembersHint: (n) => `${n} 个成员`,
+      swarmCurrent: '当前',
+      swarmStripSub: (n, selfUsd) => `Swarm ${n} 成员 · 当前 ${selfUsd}`,
+      swarmMetering: 'Swarm 合计 Token 计量',
+      callsCount: (n) => `${n} 次调用`,
+      estCost: '估算费用',
+      totalEstCost: '区间估算费用',
+      savedViaCache: (v) => `缓存节省 ${v}`,
+      cacheHitRate: '缓存命中率',
+      cacheOfIn: (cr, ti) => `${cr} / ${ti} 输入`,
+      totalTokens: '总 Token',
+      inOutSub: (i, o) => `输入 ${i} · 输出 ${o}`,
+      avgPerCall: '单次均价',
+      thinkingSub: (t) => `思考 ${t} tokens`,
+      activity: '调用次数',
+      convsSub: (a, tot) => `${a} / ${tot} 个会话`,
+      sessionMetering: '会话 Token 计量',
+      periodMetering: '区间 Token 计量',
+      cacheHitShort: '命中率',
+      cacheRead: '缓存读取',
+      uncachedInput: '未命中输入',
+      cacheWrite: '缓存写入',
+      outputTotal: '输出（总计）',
+      outputThinking: '└ 思考过程',
+      outputResponse: '└ 正式回复',
+      legendCached: '缓存',
+      legendUncached: '未命中',
+      legendWrite: '写入',
+      inputCompTitle: (cr, inc) => `输入构成：缓存读取 ${cr}% · 未命中 ${inc}%`,
+      byModel: '按模型分布',
+      modelCount: (n) => `${n} 个模型`,
+      rateTip: (p) => `单价 ($/1M)：输入 $${p.input} · 缓存 $${p.cache_read} · 输出 $${p.output}`,
+      recentCalls: '近期调用',
+      latestN: (n) => `最近 ${n} 次`,
+      callLine: (t, i, cr, o) => `${t} · 输入 ${i} + 缓存 ${cr} · 输出 ${o}`,
+      rangeToday: '今天',
+      range7d: '近7天',
+      range30d: '近30天',
+      rangeAll: '全部',
+      rangeCustom: '自定义',
+      refreshHistory: '刷新历史统计',
+      to: '至',
+      apply: '应用',
+      noActivityRange: '该区间暂无记录',
+      dailyTrend: '按日趋势',
+      metricCost: '美元',
+      metricTokens: 'Token',
+      metricCache: '命中率',
+      daysCount: (n) => `${n} 天`,
+      hoverBarTip: '悬停柱条查看当日明细',
+      topConversations: '热门会话',
+      shownN: (n) => `显示前 ${n} 个`,
+      currentBadge: '当前',
+      noUsageRange: '该日期区间内暂无调用记录。',
+      footerRatesNote: '按可编辑的 $/1M 单价本地估算',
+      pricingTitle: '每百万 Token 美元单价',
+      prefixMatch: '前缀匹配',
+      pricingNote: '以下为本地费用估算单价，可按实际计费标准修改任意模型前缀的费率。',
+      colPrefix: '模型前缀',
+      colInput: '输入',
+      colCache: '缓存读',
+      colWrite: '缓存写',
+      colOutput: '输出',
+      addRule: '+ 新增规则',
+      resetDefaults: '恢复默认',
+      saveRates: '保存费率',
+      saving: '正在保存…',
+      savedMsg: '已保存，费用已重新计算。',
+      resetting: '正在恢复默认…',
+      resetMsg: '已恢复默认费率。',
+      errPrefix: '错误：',
+      cats: {
+        user: '用户消息',
+        agent: 'Agent 回复',
+        tool: '工具调用',
+        system_prompt: '系统提示词',
+        system_tools: '系统工具',
+        system_overhead: '系统开销',
+        rules: '规则',
+        skills: '技能',
+        subagents: '子代理',
+        legacy_workflows: '旧版工作流',
+        workflows: '工作流',
+        plugins: '插件',
+        mcp_tools: 'MCP 工具',
+        system_messages: '系统消息',
+      },
+    },
+    en: {
+      title: 'Context & Usage',
+      tabContext: 'Context',
+      tabSession: 'Session',
+      tabQuota: 'Quota',
+      tabHistory: 'History',
+      ratesBtn: 'Rates $',
+      ratesTitle: 'Configure USD per 1M token pricing',
+      langSwitch: '中',
+      langTitle: '切换为中文',
+      loadingContext: 'Loading context…',
+      loadingSession: 'Loading session usage…',
+      loadingQuota: 'Calculating 5h / 1-week quotas…',
+      loadingHistory: 'Scanning conversation history…',
+      loadingPricing: 'Loading pricing table…',
+      quotaFailed: 'Failed to load quota: ',
+      quota5h: '5-Hour Quota',
+      quota1w: '1-Week Quota',
+      quotaStrip5h: '5h Est. Quota',
+      quotaStrip1w: '1w Est. Quota',
+      quotaStripTitle: 'Click for 5h / 1-week quota details & calibration',
+      srcLive: 'Live',
+      srcManual: 'Manual',
+      srcRolling: 'Rolling',
+      estLimit: 'Est. Total Limit',
+      windowSpent: 'Window Spent',
+      estRemain: 'Est. Remaining',
+      needPct: 'Need %',
+      lowConfHint: '<5% used, rough estimate',
+      resetCountdown: (s) => `Resets in ${s}`,
+      resetSpan: (a, b) => `Last reset ${a} → Next ${b}`,
+      rollingSpan: (a) => `Rolling since ${a} (no reset time)`,
+      paceTip: (u, e) => `Used ${u}% · Time elapsed ${e}%`,
+      calibrate: 'Calibrate',
+      cancel: 'Cancel',
+      save: 'Save',
+      autoMode: 'Auto',
+      inputRemPct: 'Remaining (%)',
+      inputInDays: 'Resets in (days)',
+      inputInHours: 'Resets in (hours)',
+      inputNextReset: 'Or exact reset time',
+      quotaGroupGemini: 'Gemini Models',
+      quotaGroupClaude: 'Claude / OSS Models',
+      remainPct: (p) => `${p}% left`,
+      usedPctLabel: (p) => `${p}% used`,
+      refreshQuota: 'Refresh live quota',
+      quotaFormulaNote: 'Est. Limit = Window Spent USD ÷ Used % (derived from next reset time)',
+      noConversation: 'Open a conversation to see its context and usage.',
+      noDatabase: 'This conversation has no saved data yet. Send a message first.',
+      readFailed: "Couldn't read this conversation: ",
+      sessionFailed: 'Failed to load session usage: ',
+      historyFailed: 'Failed to load history: ',
+      live: 'Live',
+      copyText: 'Copy as text',
+      copyTitle: 'Copy the report as the CLI prints it',
+      copied: 'Copied',
+      unknown: 'Unknown',
+      dotTitle: 'Each dot is 1% of the context window',
+      stripCost: 'Session Cost',
+      stripSaved: 'Saved',
+      stripCacheHit: 'Cache Hit',
+      stripCached: 'cached',
+      stripMetered: 'Metered',
+      stripCalls: 'calls',
+      stripTitle: 'Click for full session cost & cache analytics',
+      ctxBreakdown: 'Context Breakdown',
+      freeSpace: 'Free space',
+      ckBuffer: (t) => `Checkpoint buffer: ${t} tokens (not counted in usage)`,
+      headingCompacted: 'Estimated after compaction · updates next turn',
+      headingAwaiting: 'Estimated usage (awaiting generation)',
+      checkpoints: 'Checkpoints',
+      checkpointNum: (n) => `Checkpoint ${n}`,
+      inContext: 'in context',
+      olderCheckpoints: (n) => `${n} older checkpoint(s) summarized, not in context`,
+      knowledgeFiles: 'Knowledge files',
+      artifactFiles: 'Artifact files',
+      skillFiles: 'Skill files',
+      systemFiles: 'System files',
+      autoLoaded: 'auto-loaded',
+      convFolder: 'conversation folder',
+      related: 'Related: /artifact · /skill · /rewind',
+      updatedAt: (t) => `Updated ${t}`,
+      sessionHeader: 'Current Session · Est. USD',
+      swarmHeader: (n) => `Swarm Total · ${n} Agents`,
+      swarmAll: (n) => `Whole Swarm (${n})`,
+      swarmSelf: 'Current Agent',
+      swarmMembersTitle: 'Swarm / Subagent Breakdown',
+      swarmMembersHint: (n) => `${n} agents`,
+      swarmCurrent: 'Current',
+      swarmStripSub: (n, selfUsd) => `Swarm ${n} · Here ${selfUsd}`,
+      swarmMetering: 'Swarm Token Metering',
+      callsCount: (n) => `${n} calls`,
+      estCost: 'Est. Cost',
+      totalEstCost: 'Total Est. Cost',
+      savedViaCache: (v) => `Saved ${v} via cache`,
+      cacheHitRate: 'Cache Hit Rate',
+      cacheOfIn: (cr, ti) => `${cr} / ${ti} in`,
+      totalTokens: 'Total Tokens',
+      inOutSub: (i, o) => `In ${i} · Out ${o}`,
+      avgPerCall: 'Avg / Call',
+      thinkingSub: (t) => `Thinking ${t} tok`,
+      activity: 'Activity',
+      convsSub: (a, tot) => `${a} / ${tot} conversations`,
+      sessionMetering: 'Session Token Metering',
+      periodMetering: 'Period Token Metering',
+      cacheHitShort: 'Hit',
+      cacheRead: 'Cache read',
+      uncachedInput: 'Uncached input',
+      cacheWrite: 'Cache write',
+      outputTotal: 'Output (total)',
+      outputThinking: '└ Thinking',
+      outputResponse: '└ Response',
+      legendCached: 'Cached',
+      legendUncached: 'Uncached',
+      legendWrite: 'Write',
+      inputCompTitle: (cr, inc) => `Input composition: Cache Read ${cr}% · Uncached ${inc}%`,
+      byModel: 'By Model',
+      modelCount: (n) => `${n} model${n > 1 ? 's' : ''}`,
+      rateTip: (p) => `Rates ($/1M): In $${p.input} · Cache $${p.cache_read} · Out $${p.output}`,
+      recentCalls: 'Recent Calls',
+      latestN: (n) => `latest ${n}`,
+      callLine: (t, i, cr, o) => `${t} · In ${i} + Cache ${cr} · Out ${o}`,
+      rangeToday: 'Today',
+      range7d: '7D',
+      range30d: '30D',
+      rangeAll: 'All',
+      rangeCustom: 'Custom',
+      refreshHistory: 'Refresh historical stats',
+      to: 'to',
+      apply: 'Apply',
+      noActivityRange: 'No activity in range',
+      dailyTrend: 'Daily Trend',
+      metricCost: 'USD',
+      metricTokens: 'Tokens',
+      metricCache: 'Cache %',
+      daysCount: (n) => `${n} day${n > 1 ? 's' : ''}`,
+      hoverBarTip: 'Hover a bar for daily breakdown',
+      topConversations: 'Top Conversations',
+      shownN: (n) => `${n} shown`,
+      currentBadge: 'current',
+      noUsageRange: 'No usage recorded in this date range.',
+      footerRatesNote: 'Estimated from editable $/1M rates',
+      pricingTitle: 'USD Pricing per 1M Tokens',
+      prefixMatch: 'Prefix match',
+      pricingNote: 'Rates are estimates for local cost tracking. Edit any model prefix below to match your billing plan.',
+      colPrefix: 'Model Prefix',
+      colInput: 'Input',
+      colCache: 'Cache',
+      colWrite: 'Write',
+      colOutput: 'Output',
+      addRule: '+ Add Rule',
+      resetDefaults: 'Reset Defaults',
+      saveRates: 'Save Rates',
+      saving: 'Saving…',
+      savedMsg: 'Saved. Costs recalculated.',
+      resetting: 'Resetting…',
+      resetMsg: 'Reset to defaults.',
+      errPrefix: 'Error: ',
+      cats: {
+        user: 'User messages',
+        agent: 'Agent responses',
+        tool: 'Tool calls',
+        system_prompt: 'System prompt',
+        system_tools: 'System tools',
+        system_overhead: 'System overhead',
+        rules: 'Rules',
+        skills: 'Skills',
+        subagents: 'Subagents',
+        legacy_workflows: 'Legacy workflows',
+        workflows: 'Workflows',
+        plugins: 'Plugins',
+        mcp_tools: 'MCP tools',
+        system_messages: 'System messages',
+      },
+    },
+  };
 
-  function fmtTok(n) {
-    if (n >= 1e6) { const v = n / 1e6; return Number.isInteger(v) ? `${v}M` : `${v.toFixed(1)}M`; }
-    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
-    return String(n);
+  function detectLang() {
+    try {
+      const saved = localStorage.getItem(LANG_KEY);
+      if (saved === 'zh' || saved === 'en') return saved;
+    } catch { /* ignore */ }
+    return (navigator.language || '').toLowerCase().startsWith('zh') ? 'zh' : 'en';
   }
 
-  // The CLI's cell allocation: at least one cell per non-empty segment, scaled down on overflow.
+  let lang = detectLang();
+  const L = () => I18N[lang] || I18N.zh;
+  document.title = L().title;
+
+  let workspace = '';
+  let activeTab = 'context'; // 'context' | 'session' | 'quota' | 'history' | 'pricing'
+  let historyRange = '7d';   // 'today' | '7d' | '30d' | 'all' | 'custom'
+  let customStart = '';
+  let customEnd = '';
+  let chartMetric = 'cost';  // 'cost' | 'tokens' | 'cache'
+  let sessionScope = 'swarm'; // 'swarm' | 'self'
+
+  let report = null;
+  let sessionData = null;
+  let quotaData = null;
+  let historyData = null;
+  let pricingData = null;
+  let lastRenderKey = '';
+  let pricingDraft = [];
+  let pricingStatus = '';
+  let editingQuotaId = null; // '5h' | '1w' | null
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function fmtTok(n) {
+    n = Number(n) || 0;
+    if (n >= 1e9) return `${(n / 1e9).toFixed(2)}B`;
+    if (n >= 1e6) { const v = n / 1e6; return v >= 100 ? `${v.toFixed(0)}M` : `${v.toFixed(2)}M`; }
+    if (n >= 1e3) return `${(n / 1e3).toFixed(1)}k`;
+    return String(Math.round(n));
+  }
+
+  function fmtUsd(n) {
+    n = Number(n) || 0;
+    if (n === 0) return '$0.00';
+    if (n < 0.01) return `$${n.toFixed(4)}`;
+    if (n < 10) return `$${n.toFixed(2)}`;
+    return `$${n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function fmtTime(sec) {
+    if (!sec) return '';
+    return new Date(sec * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function fmtDateShort(iso) {
+    if (!iso) return '';
+    return iso.slice(5);
+  }
+
+  function fmtDateTime(sec) {
+    if (!sec) return '--';
+    const d = new Date(sec * 1000);
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    const dd = String(d.getDate()).padStart(2, '0');
+    const hh = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${mm}-${dd} ${hh}:${mi}`;
+  }
+
+  function fmtCountdown(sec) {
+    if (sec == null || sec < 0) return '';
+    const d = Math.floor(sec / 86400);
+    const h = Math.floor((sec % 86400) / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    if (lang === 'zh') {
+      if (d > 0) return `${d}天 ${h}小时`;
+      if (h > 0) return `${h}小时 ${m}分`;
+      return `${m}分钟`;
+    }
+    if (d > 0) return `${d}d ${h}h`;
+    if (h > 0) return `${h}h ${m}m`;
+    return `${m}m`;
+  }
+
+  function toLocalInputValue(sec) {
+    const d = sec ? new Date(sec * 1000) : new Date(Date.now() + 3600 * 1000);
+    const y = d.getFullYear();
+    const mo = String(d.getMonth() + 1).padStart(2, '0');
+    const da = String(d.getDate()).padStart(2, '0');
+    const h = String(d.getHours()).padStart(2, '0');
+    const mi = String(d.getMinutes()).padStart(2, '0');
+    return `${y}-${mo}-${da}T${h}:${mi}`;
+  }
+
+  function isoToday(offsetDays = 0) {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // --- Shared UI helpers -----------------------------------------------------
+
+  function navBar() {
+    const t = L();
+    return `
+      <div class="nav">
+        <div class="tabs">
+          <button class="tab${activeTab === 'context' ? ' active' : ''}" data-tab="context">${esc(t.tabContext)}</button>
+          <button class="tab${activeTab === 'session' ? ' active' : ''}" data-tab="session">${esc(t.tabSession)}</button>
+          <button class="tab${activeTab === 'quota' ? ' active' : ''}" data-tab="quota">${esc(t.tabQuota)}</button>
+          <button class="tab${activeTab === 'history' ? ' active' : ''}" data-tab="history">${esc(t.tabHistory)}</button>
+        </div>
+        <div class="nav-right">
+          <button class="${activeTab === 'pricing' ? 'active-pill' : ''}" data-tab="pricing" title="${esc(t.ratesTitle)}">${esc(t.ratesBtn)}</button>
+          <button id="toggle-lang" title="${esc(t.langTitle)}">${esc(t.langSwitch)}</button>
+        </div>
+      </div>`;
+  }
+
+  function tokenBreakdownSection(s, title) {
+    const t = L();
+    const totalIn = s.total_input_tokens || 0;
+    const total = s.total_tokens || 0;
+    const pctOf = (v, d) => (d > 0 ? (v / d * 100).toFixed(1) : '0.0');
+    const crPct = totalIn > 0 ? (s.cache_read_tokens / totalIn * 100) : 0;
+    const cwPct = totalIn > 0 ? (s.cache_write_tokens / totalIn * 100) : 0;
+    const inPct = Math.max(0, 100 - crPct - cwPct);
+
+    const rows = [
+      { color: 'var(--c-green)', name: t.cacheRead, tok: s.cache_read_tokens, p: pctOf(s.cache_read_tokens, total) },
+      { color: 'var(--c-agent)', name: t.uncachedInput, tok: s.input_tokens, p: pctOf(s.input_tokens, total) },
+    ];
+    if (s.cache_write_tokens > 0) {
+      rows.push({ color: 'var(--c-amber)', name: t.cacheWrite, tok: s.cache_write_tokens, p: pctOf(s.cache_write_tokens, total) });
+    }
+    rows.push({ color: 'var(--c-tool)', name: t.outputTotal, tok: s.output_tokens, p: pctOf(s.output_tokens, total) });
+    if (s.thinking_tokens > 0) {
+      rows.push({ color: 'var(--c-custom)', name: t.outputThinking, tok: s.thinking_tokens, p: pctOf(s.thinking_tokens, total), sq: true });
+      rows.push({ color: 'var(--c-user)', name: t.outputResponse, tok: s.response_tokens, p: pctOf(s.response_tokens, total), sq: true });
+    }
+
+    return `
+      <section>
+        <h2>${esc(title)} <span class="hint">${esc(t.cacheHitShort)} ${s.cache_hit_rate.toFixed(1)}%</span></h2>
+        <div class="bar-track" title="${esc(t.inputCompTitle(crPct.toFixed(1), inPct.toFixed(1)))}">
+          <div class="bar-seg" style="width:${crPct.toFixed(2)}%;background:var(--c-green)"></div>
+          ${cwPct > 0 ? `<div class="bar-seg" style="width:${cwPct.toFixed(2)}%;background:var(--c-amber)"></div>` : ''}
+          <div class="bar-seg" style="width:${inPct.toFixed(2)}%;background:var(--c-agent)"></div>
+        </div>
+        <div class="bar-legend">
+          <span><i class="mark" style="background:var(--c-green)"></i>${esc(t.legendCached)} ${fmtTok(s.cache_read_tokens)}</span>
+          <span><i class="mark" style="background:var(--c-agent)"></i>${esc(t.legendUncached)} ${fmtTok(s.input_tokens)}</span>
+          ${s.cache_write_tokens > 0 ? `<span><i class="mark" style="background:var(--c-amber)"></i>${esc(t.legendWrite)} ${fmtTok(s.cache_write_tokens)}</span>` : ''}
+        </div>
+        <div class="group" style="margin-top:8px">
+          ${rows.map((r) => `
+            <div class="row">
+              <span class="mark${r.sq ? ' sq' : ''}" style="background:${r.color}"></span>
+              <span>${esc(r.name)}</span>
+              <span class="tok num">${fmtTok(r.tok)}</span>
+              <span class="p num">${r.p}%</span>
+            </div>`).join('')}
+        </div>
+      </section>`;
+  }
+
+  function modelsSection(models) {
+    const t = L();
+    if (!models || !models.length) return '';
+    return `
+      <section>
+        <h2>${esc(t.byModel)} <span class="hint">${esc(t.modelCount(models.length))}</span></h2>
+        ${models.map((m) => {
+          const pr = m.pricing ? t.rateTip(m.pricing) : '';
+          return `
+            <div class="list-item" title="${esc(pr)}">
+              <div class="list-top">
+                <span class="list-name">${esc(m.display_name)}</span>
+                <span class="list-cost num">${fmtUsd(m.cost_usd)}</span>
+              </div>
+              <div class="list-sub num">
+                <span>${esc(t.callsCount(m.calls))} · ${fmtTok(m.total_tokens)} tok</span>
+                <span>${esc(t.cacheHitShort)} ${m.cache_hit_rate.toFixed(1)}% · <span class="green">-${fmtUsd(m.cache_savings_usd)}</span></span>
+              </div>
+            </div>`;
+        }).join('')}
+      </section>`;
+  }
+
+  // --- Context Tab -----------------------------------------------------------
+
   function gridCells(segments, limit, total) {
-    let counts = segments.map((t) => (!t || !limit ? 0 : Math.max(1, Math.floor(t / limit * total))));
+    let counts = segments.map((tok) => (!tok || !limit ? 0 : Math.max(1, Math.floor(tok / limit * total))));
     const used = counts.reduce((a, b) => a + b, 0);
     if (used > total) counts = counts.map((c) => Math.floor(c * total / used));
     return [...counts, total - counts.reduce((a, b) => a + b, 0)];
@@ -126,38 +895,50 @@
     counts.forEach((n, i) => {
       dots += (i === 5 ? '<span class="dot"></span>' : `<span class="dot" style="background:${SEGMENT_COLORS[i]}"></span>`).repeat(n);
     });
-    return `<div class="grid" title="Each dot is 1% of the context window">${dots}</div>`;
+    return `<div class="grid" title="${esc(L().dotTitle)}">${dots}</div>`;
   }
 
-  function categoryRow(c, limit) {
+  function categoryRow(c) {
     const color = CONVERSATION[c.key] || (SYSTEM.has(c.key) ? 'var(--c-system)' : 'var(--c-custom)');
     const shape = CONVERSATION[c.key] ? '' : ' sq';
-    return `<div class="row"><span class="mark${shape}" style="background:${color}"></span><span>${esc(c.name)}</span>`
+    const label = L().cats[c.key] || c.name;
+    return `<div class="row"><span class="mark${shape}" style="background:${color}"></span><span>${esc(label)}</span>`
       + `<span class="tok num">${fmtTok(c.tokens)}</span><span class="p num">${c.pct.toFixed(1)}%</span></div>`;
   }
 
+  function localizedHeading(r) {
+    const t = L();
+    if (r.heading === 'Token usage by category') return '';
+    if (r.heading && r.heading.startsWith('Estimated after compaction')) return t.headingCompacted;
+    if (r.heading && r.heading.startsWith('Estimated usage')) return t.headingAwaiting;
+    return r.heading || '';
+  }
+
   function categories(r) {
+    const t = L();
     const conv = r.categories.filter((c) => CONVERSATION[c.key]);
     const rest = r.categories.filter((c) => !CONVERSATION[c.key]);
     const limit = r.limit_tokens;
     const freePct = limit ? (r.free_tokens / limit * 100).toFixed(1) : '0.0';
-    const free = `<div class="row"><span class="mark free"></span><span class="dim">Free space</span>`
+    const free = `<div class="row"><span class="mark free"></span><span class="dim">${esc(t.freeSpace)}</span>`
       + `<span class="tok num">${fmtTok(r.free_tokens)}</span><span class="p num">${freePct}%</span></div>`;
-    const note = r.heading === 'Token usage by category' ? '' : `<p class="note">${esc(r.heading)}</p>`;
+    const h = localizedHeading(r);
+    const note = h ? `<p class="note">${esc(h)}</p>` : '';
     const buffer = r.checkpoint_buffer
-      ? `<p class="note">Checkpoint buffer: ${fmtTok(r.checkpoint_buffer)} tokens (not counted in usage)</p>` : '';
-    return `<section><h2>Token usage</h2>${note}
-      <div class="group">${conv.map((c) => categoryRow(c, limit)).join('')}</div>
-      ${rest.length ? `<div class="group">${rest.map((c) => categoryRow(c, limit)).join('')}</div>` : ''}
+      ? `<p class="note">${esc(t.ckBuffer(fmtTok(r.checkpoint_buffer)))}</p>` : '';
+    return `<section><h2>${esc(t.ctxBreakdown)}</h2>${note}
+      <div class="group">${conv.map((c) => categoryRow(c)).join('')}</div>
+      ${rest.length ? `<div class="group">${rest.map((c) => categoryRow(c)).join('')}</div>` : ''}
       <div class="group">${free}</div>${buffer}</section>`;
   }
 
   function checkpoints(r) {
+    const t = L();
     const ck = r.checkpoint_view;
     if (!ck) return '';
-    const older = ck.historical ? `<div class="dim" style="font-size:12px">${ck.historical} older checkpoint(s) summarized, not in context</div>` : '';
-    return `<section><h2>Checkpoints <span class="hint">${ck.count} · /rewind</span></h2>
-      <div class="ck-main"><span>Checkpoint ${ck.active_number}: ${esc(ck.active_text)}</span><span class="badge">in context</span></div>${older}</section>`;
+    const older = ck.historical ? `<div class="dim" style="font-size:12px">${esc(t.olderCheckpoints(ck.historical))}</div>` : '';
+    return `<section><h2>${esc(t.checkpoints)} <span class="hint">${ck.count} · /rewind</span></h2>
+      <div class="ck-main"><span>${esc(t.checkpointNum(ck.active_number))}: ${esc(ck.active_text)}</span><span class="badge">${esc(t.inContext)}</span></div>${older}</section>`;
   }
 
   function splitPath(path) {
@@ -165,7 +946,7 @@
     const i = trimmed.lastIndexOf('/');
     const name = trimmed.slice(i + 1) + (path.endsWith('/') ? '/' : '');
     let dir = i > 0 ? trimmed.slice(0, i) : '';
-    if (conversationId) dir = dir.replace(new RegExp(`^.*/brain/${conversationId}`), 'conversation folder');
+    if (conversationId) dir = dir.replace(new RegExp(`^.*/brain/${conversationId}`), L().convFolder);
     return { name, dir };
   }
 
@@ -173,43 +954,732 @@
     if (!items || !items.length) return '';
     const rows = items.map((f) => {
       const { name, dir } = splitPath(f.path);
-      return `<li title="${esc(f.path)}"><span class="name">${esc(name)}<span class="dir">‎${esc(dir)}</span></span>`
+      return `<li title="${esc(f.path)}"><span class="name">${esc(name)}<span class="dir">\u200e${esc(dir)}</span></span>`
         + `<span class="tok num">${f.tokens > 0 ? fmtTok(f.tokens) : ''}</span></li>`;
     }).join('');
-    return `<section><h2>${title} <span class="hint">${hint}</span></h2><ul class="files">${rows}</ul></section>`;
+    return `<section><h2>${esc(title)} <span class="hint">${esc(hint)}</span></h2><ul class="files">${rows}</ul></section>`;
   }
 
-  function render(r) {
+  function sessionSummaryStrip() {
+    const t = L();
+    if (!sessionData || sessionData.error || !sessionData.summary) return '';
+    const sw = sessionData.swarm;
+    const s = sw ? sw.summary : sessionData.summary;
+    const costSub = sw
+      ? t.swarmStripSub(sw.member_count, fmtUsd(sessionData.summary.cost_usd))
+      : `${t.stripSaved} ${fmtUsd(s.cache_savings_usd)}`;
+    return `
+      <div class="strip" id="jump-session" title="${esc(t.stripTitle)}">
+        <div>
+          <div class="k">${esc(t.stripCost)}</div>
+          <div class="v num">${fmtUsd(s.cost_usd)}</div>
+          <div class="s num ${sw ? '' : 'green'}">${esc(costSub)}</div>
+        </div>
+        <div>
+          <div class="k">${esc(t.stripCacheHit)}</div>
+          <div class="v num">${s.cache_hit_rate.toFixed(1)}%</div>
+          <div class="s num">${fmtTok(s.cache_read_tokens)} ${esc(t.stripCached)}</div>
+        </div>
+        <div>
+          <div class="k">${esc(t.stripMetered)}</div>
+          <div class="v num">${fmtTok(s.total_tokens)}</div>
+          <div class="s num">${s.calls} ${esc(t.stripCalls)}</div>
+        </div>
+      </div>`;
+  }
+
+  function quotaSummaryStrip() {
+    const t = L();
+    if (!quotaData || quotaData.error || !quotaData.windows) return '';
+    const w5 = quotaData.windows['5h'];
+    const w1 = quotaData.windows['1w'];
+    if (!w5 && !w1) return '';
+    const renderMini = (w, label) => {
+      if (!w) return '';
+      const pctText = w.used_pct != null ? `${w.used_pct.toFixed(0)}%` : '--';
+      const valText = w.est_total_usd != null
+        ? `${fmtUsd(w.spent_usd)} / ${fmtUsd(w.est_total_usd)}`
+        : fmtUsd(w.spent_usd);
+      const subText = w.remaining_sec != null
+        ? `${pctText} · ${t.resetCountdown(fmtCountdown(w.remaining_sec))}`
+        : `${pctText} · ${t.srcRolling}`;
+      return `
+        <div>
+          <div class="k">${esc(label)}</div>
+          <div class="v num">${esc(valText)}</div>
+          <div class="s num">${esc(subText)}</div>
+        </div>`;
+    };
+    return `
+      <div class="strip strip-2" id="jump-quota" title="${esc(t.quotaStripTitle)}">
+        ${renderMini(w5, t.quotaStrip5h)}
+        ${renderMini(w1, t.quotaStrip1w)}
+      </div>`;
+  }
+
+  function renderContextView() {
+    const t = L();
+    if (!report) return `<p class="empty">${esc(t.loadingContext)}</p>`;
+    if (report.error === 'no-conversation') return `<p class="empty">${esc(t.noConversation)}</p>`;
+    if (report.error === 'no-database') return `<p class="empty">${esc(t.noDatabase)}</p>`;
+    if (report.error) return `<p class="empty">${esc(t.readFailed)}${esc(report.message || report.error)}</p>`;
+
+    const r = report;
     const limit = r.limit_tokens;
-    main.innerHTML = `
+    const timeStr = new Date(r.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    return `
       <div class="top">
-        <div class="model"><span class="live on" title="Live"></span>${esc(r.model)}</div>
-        <button id="copy" title="Copy the report as the CLI prints it">Copy as text</button>
+        <div class="model"><span class="live on" title="${esc(t.live)}"></span>${esc(r.model)}</div>
+        <button id="copy" title="${esc(t.copyTitle)}">${esc(t.copyText)}</button>
       </div>
       <div class="usage">
         <span class="big num">${fmtTok(r.used_tokens)}</span>
-        <span class="of">/ ${limit ? fmtTok(limit) : 'Unknown'} tokens</span>
+        <span class="of">/ ${limit ? fmtTok(limit) : esc(t.unknown)} tokens</span>
         ${limit ? `<span class="pct num">${r.used_pct.toFixed(1)}%</span>` : ''}
       </div>
       ${grid(r)}
+      ${sessionSummaryStrip()}
+      ${quotaSummaryStrip()}
       ${categories(r)}
       ${checkpoints(r)}
-      ${files('Knowledge files', '/rules', r.knowledge_files)}
-      ${files('Artifact files', '/artifact', r.artifact_files)}
-      ${files('Skill files', '/skill', r.skill_files)}
-      ${files('System files', 'auto-loaded', r.system_files)}
-      <footer><span>Related: /artifact · /skill · /rewind</span><span>Updated ${esc(new Date(r.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))}</span></footer>`;
-    document.getElementById('copy').addEventListener('click', copy);
+      ${files(t.knowledgeFiles, '/rules', r.knowledge_files)}
+      ${files(t.artifactFiles, '/artifact', r.artifact_files)}
+      ${files(t.skillFiles, '/skill', r.skill_files)}
+      ${files(t.systemFiles, t.autoLoaded, r.system_files)}
+      <footer><span>${esc(t.related)}</span><span>${esc(t.updatedAt(timeStr))}</span></footer>`;
   }
 
-  function showMessage(text) {
-    report = null;
-    lastJson = '';
-    main.innerHTML = `<p class="empty">${esc(text)}</p>`;
+  // --- Session Tab -----------------------------------------------------------
+
+  function renderSwarmMembersSection(sw) {
+    const t = L();
+    if (!sw || !sw.members || !sw.members.length) return '';
+    const totalCost = Math.max(sw.summary?.cost_usd || 0, 0.0001);
+    return `
+      <section>
+        <h2>${esc(t.swarmMembersTitle)} <span class="hint">${esc(t.swarmMembersHint(sw.member_count))}</span></h2>
+        ${sw.members.map((m) => {
+          const share = sw.summary?.cost_usd > 0 ? Math.min(100, (m.cost_usd / totalCost) * 100) : 0;
+          return `
+            <div class="list-item">
+              <div class="list-top">
+                <span class="list-name">
+                  ${esc(m.name)}
+                  ${m.is_current ? `<span class="qtag q-live" style="margin-left:4px">${esc(t.swarmCurrent)}</span>` : ''}
+                </span>
+                <span class="list-cost num">${fmtUsd(m.cost_usd)}</span>
+              </div>
+              <div class="list-sub num">
+                <span>${esc(t.callsCount(m.calls))} · ${fmtTok(m.total_tokens)} tok · ${share.toFixed(1)}%</span>
+                <span>${esc(t.cacheHitShort)} ${m.cache_hit_rate.toFixed(1)}%</span>
+              </div>
+            </div>`;
+        }).join('')}
+      </section>`;
+  }
+
+  function renderSessionView() {
+    const t = L();
+    if (!sessionData) return `<p class="empty">${esc(t.loadingSession)}</p>`;
+    if (sessionData.error === 'no-conversation') return `<p class="empty">${esc(t.noConversation)}</p>`;
+    if (sessionData.error === 'no-database') return `<p class="empty">${esc(t.noDatabase)}</p>`;
+    if (sessionData.error) return `<p class="empty">${esc(t.sessionFailed)}${esc(sessionData.message || sessionData.error)}</p>`;
+
+    const sw = sessionData.swarm;
+    const useSwarm = Boolean(sw && sessionScope === 'swarm');
+    const s = useSwarm ? sw.summary : sessionData.summary;
+    const models = useSwarm ? sw.by_model : sessionData.by_model;
+    const headerTitle = useSwarm ? t.swarmHeader(sw.member_count) : t.sessionHeader;
+    const meterTitle = useSwarm ? t.swarmMetering : t.sessionMetering;
+    const avgCost = s.calls > 0 ? s.cost_usd / s.calls : 0;
+    const recent = sessionData.recent_calls || [];
+    const timeStr = new Date(sessionData.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return `
+      <div class="top" style="margin-bottom:${sw ? '6' : '10'}px">
+        <div class="model"><span class="live on"></span>${esc(headerTitle)}</div>
+        <span class="dim num" style="font-size:11.5px">${esc(t.callsCount(s.calls))}</span>
+      </div>
+      ${sw ? `
+        <div class="pills" style="margin-bottom:10px">
+          <button class="pill${useSwarm ? ' active-pill' : ''}" data-scope="swarm">${esc(t.swarmAll(sw.member_count))}</button>
+          <button class="pill${!useSwarm ? ' active-pill' : ''}" data-scope="self">${esc(t.swarmSelf)}</button>
+        </div>` : ''}
+      <div class="kpis">
+        <div class="kpi">
+          <div class="k"><span>${esc(t.estCost)}</span><span class="green">USD</span></div>
+          <div class="v num">${fmtUsd(s.cost_usd)}</div>
+          <div class="s num green">${esc(t.savedViaCache(fmtUsd(s.cache_savings_usd)))}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.cacheHitRate)}</span></div>
+          <div class="v num">${s.cache_hit_rate.toFixed(1)}%</div>
+          <div class="s num">${esc(t.cacheOfIn(fmtTok(s.cache_read_tokens), fmtTok(s.total_input_tokens)))}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.totalTokens)}</span></div>
+          <div class="v num">${fmtTok(s.total_tokens)}</div>
+          <div class="s num">${esc(t.inOutSub(fmtTok(s.total_input_tokens), fmtTok(s.output_tokens)))}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.avgPerCall)}</span></div>
+          <div class="v num">${fmtUsd(avgCost)}</div>
+          <div class="s num">${esc(t.thinkingSub(fmtTok(s.thinking_tokens)))}</div>
+        </div>
+      </div>
+      ${tokenBreakdownSection(s, meterTitle)}
+      ${sw ? renderSwarmMembersSection(sw) : ''}
+      ${modelsSection(models)}
+      ${recent.length ? `
+        <section>
+          <h2>${esc(t.recentCalls)} <span class="hint">${esc(t.latestN(recent.length))}</span></h2>
+          ${recent.slice(0, 15).map((c) => `
+            <div class="list-item">
+              <div class="list-top">
+                <span class="list-name">${esc(c.display_name)}</span>
+                <span class="list-cost num">${fmtUsd(c.cost_usd)}</span>
+              </div>
+              <div class="list-sub num">
+                <span>${esc(t.callLine(fmtTime(c.timestamp), fmtTok(c.input_tokens), fmtTok(c.cache_read_tokens), fmtTok(c.output_tokens)))}</span>
+                <span>${esc(t.cacheHitShort)} ${c.cache_hit_rate.toFixed(0)}%</span>
+              </div>
+            </div>`).join('')}
+        </section>` : ''}
+      <footer><span>${esc(t.footerRatesNote)}</span><span>${esc(t.updatedAt(timeStr))}</span></footer>`;
+  }
+
+  // --- History Tab -----------------------------------------------------------
+
+  function renderDailyChart(daily) {
+    const t = L();
+    if (!daily || !daily.length) return '';
+    const metricVal = (d) => (chartMetric === 'cost' ? d.cost_usd : chartMetric === 'tokens' ? d.total_tokens : d.cache_hit_rate);
+    const maxVal = Math.max(...daily.map(metricVal), chartMetric === 'cache' ? 100 : 0.0001);
+    const first = daily[0]?.date || '';
+    const last = daily[daily.length - 1]?.date || '';
+
+    return `
+      <section>
+        <div class="chart-head">
+          <h2 style="margin:0">${esc(t.dailyTrend)}</h2>
+          <div class="pills">
+            <button class="pill${chartMetric === 'cost' ? ' active-pill' : ''}" data-metric="cost">${esc(t.metricCost)}</button>
+            <button class="pill${chartMetric === 'tokens' ? ' active-pill' : ''}" data-metric="tokens">${esc(t.metricTokens)}</button>
+            <button class="pill${chartMetric === 'cache' ? ' active-pill' : ''}" data-metric="cache">${esc(t.metricCache)}</button>
+          </div>
+        </div>
+        <div class="chart-wrap">
+          <div class="bars">
+            ${daily.map((d, idx) => {
+              const v = metricVal(d);
+              const h = v > 0 ? Math.max(4, Math.round(v / maxVal * 100)) : 0;
+              const bg = chartMetric === 'cache' ? 'var(--c-green)' : chartMetric === 'tokens' ? 'var(--c-custom)' : 'var(--c-agent)';
+              return `<div class="bar-col" data-day-idx="${idx}">
+                <div class="bar-fill${v <= 0 ? ' zero' : ''}" style="height:${v > 0 ? h : 3}%;${v > 0 ? `background:${bg}` : ''}"></div>
+              </div>`;
+            }).join('')}
+          </div>
+          <div class="chart-axis num">
+            <span>${esc(fmtDateShort(first))}</span>
+            <span>${esc(t.daysCount(daily.length))}</span>
+            <span>${esc(fmtDateShort(last))}</span>
+          </div>
+          <div class="chart-tip num" id="chart-tip">
+            <span>${esc(t.hoverBarTip)}</span>
+          </div>
+        </div>
+      </section>`;
+  }
+
+  function renderHistoryView() {
+    const t = L();
+    const rangePills = [
+      ['today', t.rangeToday],
+      ['7d', t.range7d],
+      ['30d', t.range30d],
+      ['all', t.rangeAll],
+      ['custom', t.rangeCustom],
+    ];
+
+    const controls = `
+      <div class="controls">
+        <div class="pills">
+          ${rangePills.map(([id, label]) => `<button class="pill${historyRange === id ? ' active-pill' : ''}" data-range="${id}">${esc(label)}</button>`).join('')}
+        </div>
+        <button id="refresh-history" title="${esc(t.refreshHistory)}">↻</button>
+      </div>
+      ${historyRange === 'custom' ? `
+        <div class="custom-range">
+          <input type="date" id="custom-start" value="${esc(customStart || isoToday(-6))}">
+          <span class="dim">${esc(t.to)}</span>
+          <input type="date" id="custom-end" value="${esc(customEnd || isoToday(0))}">
+          <button class="primary" id="apply-custom">${esc(t.apply)}</button>
+        </div>` : ''}`;
+
+    if (!historyData) return `${controls}<p class="empty">${esc(t.loadingHistory)}</p>`;
+    if (historyData.error) return `${controls}<p class="empty">${esc(t.historyFailed)}${esc(historyData.message || historyData.error)}</p>`;
+
+    const s = historyData.summary;
+    const convs = historyData.conversations || [];
+    const spanLabel = historyData.start && historyData.end ? `${historyData.start} ~ ${historyData.end}` : t.noActivityRange;
+    const timeStr = new Date(historyData.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return `
+      ${controls}
+      <div class="kpis">
+        <div class="kpi">
+          <div class="k"><span>${esc(t.totalEstCost)}</span><span class="green">USD</span></div>
+          <div class="v num">${fmtUsd(s.cost_usd)}</div>
+          <div class="s num green">${esc(t.savedViaCache(fmtUsd(s.cache_savings_usd)))}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.cacheHitRate)}</span></div>
+          <div class="v num">${s.cache_hit_rate.toFixed(1)}%</div>
+          <div class="s num">${fmtTok(s.cache_read_tokens)} ${esc(t.stripCached)}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.totalTokens)}</span></div>
+          <div class="v num">${fmtTok(s.total_tokens)}</div>
+          <div class="s num">${esc(t.inOutSub(fmtTok(s.total_input_tokens), fmtTok(s.output_tokens)))}</div>
+        </div>
+        <div class="kpi">
+          <div class="k"><span>${esc(t.activity)}</span></div>
+          <div class="v num">${s.calls.toLocaleString()}</div>
+          <div class="s num">${esc(t.convsSub(s.conversations, s.total_databases))}</div>
+        </div>
+      </div>
+      ${renderDailyChart(historyData.daily)}
+      ${tokenBreakdownSection(s, t.periodMetering)}
+      ${modelsSection(historyData.by_model)}
+      ${convs.length ? `
+        <section>
+          <h2>${esc(t.topConversations)} <span class="hint">${esc(t.shownN(convs.length))}</span></h2>
+          ${convs.slice(0, 15).map((c) => `
+            <div class="list-item" title="${esc(c.conversation_id)}">
+              <div class="list-top">
+                <span class="list-name">${esc(c.title)}${c.conversation_id === conversationId ? ` <span class="badge">${esc(t.currentBadge)}</span>` : ''}</span>
+                <span class="list-cost num">${fmtUsd(c.cost_usd)}</span>
+              </div>
+              <div class="list-sub num">
+                <span>${esc(t.callsCount(c.calls))} · ${fmtTok(c.total_tokens)} tok</span>
+                <span>${esc(t.cacheHitShort)} ${c.cache_hit_rate.toFixed(1)}% · <span class="green">-${fmtUsd(c.cache_savings_usd)}</span></span>
+              </div>
+            </div>`).join('')}
+        </section>` : `<p class="empty">${esc(t.noUsageRange)}</p>`}
+      <footer><span>${esc(spanLabel)}</span><span>${esc(t.updatedAt(timeStr))}</span></footer>`;
+  }
+
+  // --- Quota Tab -------------------------------------------------------------
+
+  function quotaBarColor(pct) {
+    if (pct == null) return 'var(--c-agent)';
+    if (pct >= 85) return 'var(--c-sysmsg)';
+    if (pct >= 60) return 'var(--c-amber)';
+    return 'var(--c-green)';
+  }
+
+  function renderQuotaCard(w, title) {
+    const t = L();
+    const srcLabel = w.source === 'live' ? t.srcLive : w.source === 'manual' ? t.srcManual : t.srcRolling;
+    const srcCls = w.source === 'live' ? ' q-live' : w.source === 'manual' ? ' q-manual' : '';
+    const fillPct = w.used_pct != null ? Math.min(100, Math.max(0, w.used_pct)) : 0;
+    const estTotalText = w.est_total_usd != null
+      ? `${w.low_confidence ? '~' : ''}${fmtUsd(w.est_total_usd)}`
+      : (w.used_pct == null ? t.needPct : '--');
+    const estRemText = w.est_remaining_usd != null
+      ? `${w.low_confidence ? '~' : ''}${fmtUsd(w.est_remaining_usd)}`
+      : '--';
+    const isEditing = editingQuotaId === w.id;
+    const isWeekly = String(w.id || '').endsWith('1w');
+    const defaultNextTs = w.next_reset_ts || (Math.floor(Date.now() / 1000) + (isWeekly ? 86400 * 4 : 3600 * 3));
+
+    return `
+      <div class="qcard">
+        <div class="qhead">
+          <div class="qtitle">
+            <span>${esc(title)}</span>
+            <span class="qtag${srcCls}">${esc(srcLabel)}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px">
+            ${w.used_pct != null ? `<span class="num" style="font-weight:600;font-size:13px">${w.used_pct.toFixed(1)}%</span>` : ''}
+            <button data-q-edit="${w.id}">${esc(isEditing ? t.cancel : t.calibrate)}</button>
+          </div>
+        </div>
+        <div class="qbar" title="${esc(t.paceTip(w.used_pct != null ? w.used_pct.toFixed(1) : '--', w.elapsed_pct.toFixed(1)))}">
+          <div class="qbar-fill" style="width:${fillPct.toFixed(1)}%;background:${quotaBarColor(w.used_pct)}"></div>
+          ${w.anchored ? `<div class="qbar-pace" style="left:${Math.min(99, Math.max(1, w.elapsed_pct)).toFixed(1)}%"></div>` : ''}
+        </div>
+        <div class="qgrid">
+          <div>
+            <div class="k">${esc(t.estLimit)}</div>
+            <div class="v num">${esc(estTotalText)}</div>
+          </div>
+          <div>
+            <div class="k">${esc(t.windowSpent)}</div>
+            <div class="v num">${fmtUsd(w.spent_usd)}</div>
+          </div>
+          <div>
+            <div class="k">${esc(t.estRemain)}</div>
+            <div class="v num green">${esc(estRemText)}</div>
+          </div>
+        </div>
+        ${w.low_confidence ? `<div class="dim" style="font-size:11px;margin-top:4px">${esc(t.lowConfHint)}</div>` : ''}
+        <div class="qmeta num">
+          <span>${esc(w.anchored ? t.resetSpan(fmtDateTime(w.last_reset_ts), fmtDateTime(w.next_reset_ts)) : t.rollingSpan(fmtDateTime(w.last_reset_ts)))}</span>
+          ${w.remaining_sec != null ? `<span>${esc(t.resetCountdown(fmtCountdown(w.remaining_sec)))}</span>` : ''}
+        </div>
+        <div class="qmeta num" style="border-top:0;padding-top:2px;margin-top:2px">
+          <span>${esc(t.callsCount(w.summary.calls))} · ${fmtTok(w.summary.total_tokens)} tok</span>
+          <span>${esc(t.cacheHitShort)} ${w.summary.cache_hit_rate.toFixed(1)}% · <span class="green">${w.summary.cache_savings_usd > 0 ? '-' : ''}${fmtUsd(w.summary.cache_savings_usd)}</span></span>
+        </div>
+        ${isEditing ? `
+          <div class="qform">
+            <label>
+              <span>${esc(t.inputRemPct)}</span>
+              <input type="number" step="0.1" min="0" max="100" id="q-rem-${w.id}" value="${w.remaining_pct != null ? w.remaining_pct : ''}" placeholder="e.g. 85">
+            </label>
+            <label>
+              <span>${esc(t.inputNextReset)}</span>
+              <input type="datetime-local" id="q-next-${w.id}" value="${esc(toLocalInputValue(defaultNextTs))}">
+            </label>
+            <label>
+              <span>${esc(t.inputInDays)}</span>
+              <input type="number" step="1" min="0" max="30" id="q-days-${w.id}" placeholder="${isWeekly ? 'e.g. 6' : '0'}">
+            </label>
+            <label>
+              <span>${esc(t.inputInHours)}</span>
+              <input type="number" step="0.5" min="0" max="24" id="q-hours-${w.id}" placeholder="${isWeekly ? 'e.g. 22' : 'e.g. 3'}">
+            </label>
+            <div class="qform-actions">
+              ${w.source === 'manual' ? `<button data-q-clear="${w.id}">${esc(t.autoMode)}</button>` : ''}
+              <button class="primary" data-q-save="${w.id}">${esc(t.save)}</button>
+            </div>
+          </div>` : ''}
+      </div>`;
+  }
+
+  function renderQuotaView() {
+    const t = L();
+    if (!quotaData) return `<p class="empty">${esc(t.loadingQuota)}</p>`;
+    if (quotaData.error) return `<p class="empty">${esc(t.quotaFailed)}${esc(quotaData.message || quotaData.error)}</p>`;
+
+    const groups = quotaData.groups || [
+      { id: 'gemini', families: [], w5: quotaData.windows?.['5h'], w1: quotaData.windows?.['1w'] },
+    ];
+    const timeStr = new Date(quotaData.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    return `
+      <div class="top" style="margin-bottom:8px">
+        <div class="model"><span class="live ${quotaData.live_available ? 'on' : ''}"></span>${esc(quotaData.plan || t.tabQuota)}</div>
+        <button id="refresh-quota" title="${esc(t.refreshQuota)}">↻</button>
+      </div>
+      ${groups.map((g, idx) => {
+        const gTitle = g.id === 'claude' ? t.quotaGroupClaude : t.quotaGroupGemini;
+        const fams = g.families || [];
+        return `
+          <section style="margin-top:${idx === 0 ? '2' : '14'}px">
+            <h2>${esc(gTitle)}</h2>
+            ${fams.length ? `<div class="qchips" style="margin-top:-2px;margin-bottom:8px">${fams.map((f) => `<span class="qchip">${esc(f)}</span>`).join('')}</div>` : ''}
+            ${g.w5 ? renderQuotaCard(g.w5, t.quota5h) : ''}
+            ${g.w1 ? renderQuotaCard(g.w1, t.quota1w) : ''}
+          </section>`;
+      }).join('')}
+      <p class="note">${esc(t.quotaFormulaNote)}</p>
+      <footer><span>${esc(t.footerRatesNote)}</span><span>${esc(t.updatedAt(timeStr))}</span></footer>`;
+  }
+
+  // --- Pricing Editor Tab ----------------------------------------------------
+
+  function renderPricingView() {
+    const t = L();
+    if (!pricingData) return `<p class="empty">${esc(t.loadingPricing)}</p>`;
+    return `
+      <div class="top">
+        <div class="model">${esc(t.pricingTitle)}</div>
+        <span class="dim" style="font-size:11px">${esc(t.prefixMatch)}</span>
+      </div>
+      <p class="note" style="margin-top:4px">${esc(t.pricingNote)}</p>
+      <table class="pricing-table">
+        <thead>
+          <tr>
+            <th style="width:34%">${esc(t.colPrefix)}</th>
+            <th class="r">${esc(t.colInput)}</th>
+            <th class="r">${esc(t.colCache)}</th>
+            <th class="r">${esc(t.colWrite)}</th>
+            <th class="r">${esc(t.colOutput)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${pricingDraft.map((r, idx) => `
+            <tr>
+              <td><input class="txt" data-p-idx="${idx}" data-p-field="prefix" value="${esc(r.prefix)}" ${r.prefix === 'default' ? 'readonly' : ''}></td>
+              <td class="r"><input type="number" step="0.01" min="0" data-p-idx="${idx}" data-p-field="input" value="${r.input}"></td>
+              <td class="r"><input type="number" step="0.005" min="0" data-p-idx="${idx}" data-p-field="cache_read" value="${r.cache_read}"></td>
+              <td class="r"><input type="number" step="0.01" min="0" data-p-idx="${idx}" data-p-field="cache_write" value="${r.cache_write}"></td>
+              <td class="r"><input type="number" step="0.01" min="0" data-p-idx="${idx}" data-p-field="output" value="${r.output}"></td>
+            </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="pricing-actions">
+        <div style="display:flex;gap:6px">
+          <button id="add-rate">${esc(t.addRule)}</button>
+          <button id="reset-rates">${esc(t.resetDefaults)}</button>
+        </div>
+        <button class="primary" id="save-rates">${esc(t.saveRates)}</button>
+      </div>
+      ${pricingStatus ? `<p class="note green" style="margin-top:8px">${esc(pricingStatus)}</p>` : ''}`;
+  }
+
+  // --- Render & Events -------------------------------------------------------
+
+  function renderAll(force = false) {
+    const key = JSON.stringify({
+      lang, activeTab, historyRange, customStart, customEnd, chartMetric, sessionScope, pricingStatus, editingQuotaId,
+      report: activeTab === 'context' ? report : null,
+      sessionData: (activeTab === 'context' || activeTab === 'session') ? sessionData : null,
+      quotaData: (activeTab === 'context' || activeTab === 'quota') ? quotaData : null,
+      historyData: activeTab === 'history' ? historyData : null,
+      pricingLen: activeTab === 'pricing' ? pricingDraft.length : 0,
+    });
+    if (!force && key === lastRenderKey) return;
+    lastRenderKey = key;
+
+    let body = '';
+    if (activeTab === 'context') body = renderContextView();
+    else if (activeTab === 'session') body = renderSessionView();
+    else if (activeTab === 'quota') body = renderQuotaView();
+    else if (activeTab === 'history') body = renderHistoryView();
+    else body = renderPricingView();
+
+    main.innerHTML = navBar() + body;
+    wireEvents();
+  }
+
+  function wireEvents() {
+    const t = L();
+
+    main.querySelectorAll('[data-tab]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const next = el.getAttribute('data-tab');
+        if (next === activeTab) return;
+        activeTab = next;
+        pricingStatus = '';
+        editingQuotaId = null;
+        renderAll(true);
+        if (activeTab === 'history') fetchHistory();
+        if (activeTab === 'pricing') fetchPricing();
+        if (activeTab === 'session') fetchSession();
+        if (activeTab === 'quota') fetchQuota(false);
+      });
+    });
+
+    const langBtn = document.getElementById('toggle-lang');
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        lang = lang === 'zh' ? 'en' : 'zh';
+        try { localStorage.setItem(LANG_KEY, lang); } catch { /* ignore */ }
+        document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+        document.title = L().title;
+        pricingStatus = '';
+        renderAll(true);
+      });
+    }
+
+    const copyBtn = document.getElementById('copy');
+    if (copyBtn) copyBtn.addEventListener('click', copy);
+
+    const jumpSession = document.getElementById('jump-session');
+    if (jumpSession) {
+      jumpSession.addEventListener('click', () => {
+        activeTab = 'session';
+        renderAll(true);
+        fetchSession();
+      });
+    }
+
+    const jumpQuota = document.getElementById('jump-quota');
+    if (jumpQuota) {
+      jumpQuota.addEventListener('click', () => {
+        activeTab = 'quota';
+        renderAll(true);
+        fetchQuota(false);
+      });
+    }
+
+    const refreshQuotaBtn = document.getElementById('refresh-quota');
+    if (refreshQuotaBtn) refreshQuotaBtn.addEventListener('click', () => fetchQuota(true));
+
+    main.querySelectorAll('[data-q-edit]').forEach((el) => {
+      el.addEventListener('click', () => {
+        const wid = el.getAttribute('data-q-edit');
+        editingQuotaId = editingQuotaId === wid ? null : wid;
+        renderAll(true);
+      });
+    });
+
+    main.querySelectorAll('[data-q-save]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const wid = el.getAttribute('data-q-save');
+        const remRaw = document.getElementById(`q-rem-${wid}`)?.value;
+        const usedVal = remRaw !== '' && remRaw != null ? Math.max(0, Math.min(100, 100 - Number(remRaw))) : null;
+        const daysRaw = document.getElementById(`q-days-${wid}`)?.value;
+        const hoursRaw = document.getElementById(`q-hours-${wid}`)?.value;
+        let nextTs = null;
+        if ((daysRaw !== '' && daysRaw != null) || (hoursRaw !== '' && hoursRaw != null)) {
+          const d = Math.max(0, Number(daysRaw) || 0);
+          const h = Math.max(0, Number(hoursRaw) || 0);
+          nextTs = Math.floor(Date.now() / 1000) + Math.round(d * 86400 + h * 3600);
+        } else {
+          const nextVal = document.getElementById(`q-next-${wid}`)?.value;
+          nextTs = nextVal ? Math.floor(new Date(nextVal).getTime() / 1000) : null;
+        }
+        try {
+          const qs = new URLSearchParams({ wid });
+          if (usedVal != null) qs.set('used_pct', String(usedVal));
+          if (nextTs != null) qs.set('next_reset_ts', String(nextTs));
+          const res = await doFetch(`/api/quota/save?${qs}`);
+          const data = await res.json();
+          if (data.error) throw new Error(data.message || data.error);
+          quotaData = data;
+          editingQuotaId = null;
+          renderAll(true);
+        } catch (err) {
+          alert(err.message || 'Save failed');
+        }
+      });
+    });
+
+    main.querySelectorAll('[data-q-clear]').forEach((el) => {
+      el.addEventListener('click', async () => {
+        const wid = el.getAttribute('data-q-clear');
+        try {
+          const qs = new URLSearchParams({ wid });
+          const res = await doFetch(`/api/quota/clear?${qs}`);
+          const data = await res.json();
+          if (data.error) throw new Error(data.message || data.error);
+          quotaData = data;
+          editingQuotaId = null;
+          renderAll(true);
+        } catch (err) {
+          alert(err.message || 'Reset failed');
+        }
+      });
+    });
+
+    main.querySelectorAll('[data-range]').forEach((el) => {
+      el.addEventListener('click', () => {
+        historyRange = el.getAttribute('data-range');
+        if (historyRange === 'custom') {
+          if (!customStart) customStart = isoToday(-6);
+          if (!customEnd) customEnd = isoToday(0);
+        }
+        renderAll(true);
+        if (historyRange !== 'custom') fetchHistory();
+      });
+    });
+
+    const applyCustom = document.getElementById('apply-custom');
+    if (applyCustom) {
+      applyCustom.addEventListener('click', () => {
+        customStart = document.getElementById('custom-start').value;
+        customEnd = document.getElementById('custom-end').value;
+        fetchHistory();
+      });
+    }
+
+    const refreshHistBtn = document.getElementById('refresh-history');
+    if (refreshHistBtn) refreshHistBtn.addEventListener('click', () => fetchHistory());
+
+    main.querySelectorAll('[data-scope]').forEach((el) => {
+      el.addEventListener('click', () => {
+        sessionScope = el.getAttribute('data-scope');
+        renderAll(true);
+      });
+    });
+
+    main.querySelectorAll('[data-metric]').forEach((el) => {
+      el.addEventListener('click', () => {
+        chartMetric = el.getAttribute('data-metric');
+        renderAll(true);
+      });
+    });
+
+    const tip = document.getElementById('chart-tip');
+    if (tip && historyData && historyData.daily) {
+      main.querySelectorAll('[data-day-idx]').forEach((el) => {
+        el.addEventListener('mouseenter', () => {
+          const d = historyData.daily[Number(el.getAttribute('data-day-idx'))];
+          if (!d) return;
+          tip.innerHTML = `<span>${esc(d.date)} · ${esc(t.callsCount(d.calls))}</span><span>${fmtUsd(d.cost_usd)} · ${fmtTok(d.total_tokens)} · ${esc(t.cacheHitShort)} ${d.cache_hit_rate.toFixed(0)}%</span>`;
+        });
+      });
+    }
+
+    main.querySelectorAll('[data-p-idx]').forEach((input) => {
+      input.addEventListener('change', () => {
+        const i = Number(input.getAttribute('data-p-idx'));
+        const f = input.getAttribute('data-p-field');
+        if (!pricingDraft[i]) return;
+        pricingDraft[i][f] = f === 'prefix' ? input.value.trim().toLowerCase() : (Number(input.value) || 0);
+      });
+    });
+
+    const addRate = document.getElementById('add-rate');
+    if (addRate) {
+      addRate.addEventListener('click', () => {
+        pricingDraft.unshift({ prefix: 'custom-model', label: 'Custom Model', input: 1.0, cache_read: 0.1, cache_write: 0.0, output: 5.0 });
+        renderAll(true);
+      });
+    }
+
+    const saveRatesBtn = document.getElementById('save-rates');
+    if (saveRatesBtn) {
+      saveRatesBtn.addEventListener('click', async () => {
+        pricingStatus = L().saving;
+        renderAll(true);
+        try {
+          const qs = new URLSearchParams({ rules: JSON.stringify(pricingDraft) });
+          const res = await doFetch(`/api/pricing/save?${qs}`);
+          const data = await res.json();
+          if (data.error) throw new Error(data.message || data.error);
+          pricingData = data;
+          pricingDraft = (data.rules || []).map((r) => ({ ...r }));
+          pricingStatus = L().savedMsg;
+          fetchSession();
+          if (quotaData) fetchQuota(false);
+          if (historyData) fetchHistory();
+        } catch (err) {
+          pricingStatus = `${L().errPrefix}${err.message}`;
+        }
+        renderAll(true);
+      });
+    }
+
+    const resetRatesBtn = document.getElementById('reset-rates');
+    if (resetRatesBtn) {
+      resetRatesBtn.addEventListener('click', async () => {
+        pricingStatus = L().resetting;
+        renderAll(true);
+        try {
+          const res = await doFetch('/api/pricing/reset');
+          const data = await res.json();
+          if (data.error) throw new Error(data.message || data.error);
+          pricingData = data;
+          pricingDraft = (data.rules || []).map((r) => ({ ...r }));
+          pricingStatus = L().resetMsg;
+          fetchSession();
+          if (quotaData) fetchQuota(false);
+          if (historyData) fetchHistory();
+        } catch (err) {
+          pricingStatus = `${L().errPrefix}${err.message}`;
+        }
+        renderAll(true);
+      });
+    }
   }
 
   async function copy(event) {
-    if (!report) return;
+    if (!report || !report.text) return;
     try {
       await navigator.clipboard.writeText(report.text);
     } catch {
@@ -221,42 +1691,100 @@
       ta.remove();
     }
     const btn = event.currentTarget;
-    btn.textContent = 'Copied';
-    setTimeout(() => { btn.textContent = 'Copy as text'; }, 1500);
+    btn.textContent = L().copied;
+    setTimeout(() => { btn.textContent = L().copyText; }, 1500);
   }
 
-  async function refresh() {
-    if (document.hidden) return;
+  // --- Data fetching ---------------------------------------------------------
+
+  async function fetchReport() {
+    const qs = new URLSearchParams({ conversationId, workspace });
+    const res = await doFetch(`/api/report?${qs}`);
+    report = await res.json();
+  }
+
+  async function fetchSession() {
     try {
-      const qs = new URLSearchParams({ conversationId, workspace });
-      const res = await doFetch(`/api/report?${qs}`);
+      const qs = new URLSearchParams({ conversationId });
+      const res = await doFetch(`/api/usage/session?${qs}`);
+      sessionData = await res.json();
+      renderAll();
+    } catch { /* ignore transient poll error */ }
+  }
+
+  async function fetchQuota(force = false) {
+    try {
+      const qs = force ? '?force=1' : '';
+      const res = await doFetch(`/api/quota${qs}`);
+      quotaData = await res.json();
+      renderAll();
+    } catch { /* ignore */ }
+  }
+
+  async function fetchHistory() {
+    try {
+      const qs = new URLSearchParams({ range: historyRange });
+      if (historyRange === 'custom') {
+        if (customStart) qs.set('start', customStart);
+        if (customEnd) qs.set('end', customEnd);
+      }
+      const res = await doFetch(`/api/usage/history?${qs}`);
+      historyData = await res.json();
+      renderAll(true);
+    } catch { /* ignore */ }
+  }
+
+  async function fetchPricing() {
+    try {
+      const res = await doFetch('/api/pricing');
       const data = await res.json();
-      if (data.error === 'no-conversation') return showMessage('Open a conversation to see its context usage.');
-      if (data.error === 'no-database') return showMessage('This conversation has no saved data yet. Send a message first.');
-      if (data.error) return showMessage(`Couldn't read this conversation: ${data.message || data.error}`);
-      const json = JSON.stringify(data);
-      if (json === lastJson) return;
-      lastJson = json;
-      report = data;
-      render(data);
+      if (!data.error) {
+        pricingData = data;
+        pricingDraft = (data.rules || []).map((r) => ({ ...r }));
+        renderAll(true);
+      }
+    } catch { /* ignore */ }
+  }
+
+  let quotaPollCounter = 0;
+
+  async function poll() {
+    if (document.hidden) return;
+    if (activeTab === 'pricing') return;
+    try {
+      if (activeTab === 'context') {
+        const tasks = [fetchReport(), fetchSession()];
+        if (!quotaData || quotaPollCounter % 5 === 0) tasks.push(fetchQuota(false));
+        quotaPollCounter += 1;
+        await Promise.all(tasks);
+        renderAll();
+      } else if (activeTab === 'session') {
+        await fetchSession();
+      } else if (activeTab === 'quota' && !editingQuotaId) {
+        await fetchQuota(false);
+      }
     } catch {
       const dot = document.querySelector('.live');
       if (dot) dot.classList.remove('on');
     }
   }
 
-  document.addEventListener('visibilitychange', refresh);
+  document.addEventListener('visibilitychange', poll);
 
   async function start() {
     if (window.sidecar && window.sidecar.getWorkspaceUris) {
       const uris = await window.sidecar.getWorkspaceUris();
       workspace = uris[0] || '';
       window.sidecar.onWorkspaceChange((next) => {
-        if ((next[0] || '') !== workspace) { workspace = next[0] || ''; lastJson = ''; refresh(); }
+        if ((next[0] || '') !== workspace) {
+          workspace = next[0] || '';
+          lastRenderKey = '';
+          poll();
+        }
       });
     }
-    refresh();
-    setInterval(refresh, POLL_MS);
+    poll();
+    setInterval(poll, POLL_MS);
   }
   start();
 })();

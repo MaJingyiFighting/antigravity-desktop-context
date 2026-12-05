@@ -320,8 +320,9 @@ function extractQuotaItem(q, label, modelId, nowSec, hint = '', priority = 1) {
     || q.resetsAt || q.resets_at || q.refreshesAt || q.refreshes_at,
   );
   if (!pcts && resetSec == null) return null;
-  const win = classifyWindow(resetSec, nowSec, hint || q.windowType || q.window || q.period || q.name || '');
-  const isWeeklyHint = /week|7d|1w/i.test(`${hint} ${q.windowType || ''} ${q.window || ''} ${q.period || ''}`);
+  const winHint = q.windowType || q.window || q.period || hint || q.name || '';
+  const win = classifyWindow(resetSec, nowSec, winHint);
+  const isWeeklyHint = /week|7d|1w/i.test(`${winHint}`);
   return {
     label: label || modelId || (isWeeklyHint ? 'Weekly Limit' : 'Account'),
     model_id: modelId || '',
@@ -397,6 +398,41 @@ function quotaGroupForModel(label, modelId) {
   const s = `${label || ''} ${modelId || ''}`.toLowerCase();
   if (s.includes('claude') || s.includes('oss')) return 'claude';
   return 'gemini';
+}
+
+function extractGroupedQuotaSummary(root, nowSec) {
+  const out = {
+    gemini: { live5h: null, live1w: null, families: [] },
+    claude: { live5h: null, live1w: null, families: [] },
+  };
+  const visit = (node, depth = 0) => {
+    if (!node || typeof node !== 'object' || depth > 5) return;
+    if (Array.isArray(node.groups)) {
+      for (const g of node.groups) {
+        if (!g || typeof g !== 'object' || !Array.isArray(g.buckets)) continue;
+        const gText = `${g.name || ''} ${g.description || ''} ${g.buckets.map((b) => b?.id || '').join(' ')}`.toLowerCase();
+        const gid = /(?:claude|gpt|3p|anthropic|oss)/.test(gText)
+          ? 'claude'
+          : (gText.includes('gemini') ? 'gemini' : null);
+        if (!gid) continue;
+        const mDesc = String(g.description || '').match(/Models within this group:\s*(.+)$/i);
+        if (mDesc) {
+          out[gid].families = mDesc[1].split(',').map((s) => s.trim()).filter((s) => s && !/^orchestrator/i.test(s));
+        }
+        for (const b of g.buckets) {
+          const item = extractQuotaItem(b, b?.name || g.name, b?.id || '', nowSec, b?.window || b?.id || '', 4);
+          if (!item) continue;
+          if (item.window === '5h' && !out[gid].live5h) out[gid].live5h = item;
+          if (item.window === '1w' && !out[gid].live1w) out[gid].live1w = item;
+        }
+      }
+    }
+    for (const v of Object.values(node)) {
+      if (v && typeof v === 'object' && !Array.isArray(v)) visit(v, depth + 1);
+    }
+  };
+  visit(root, 0);
+  return out;
 }
 
 function buildGroupLiveSignals(modelItems) {
@@ -492,14 +528,15 @@ async function fetchLiveQuota(force = false) {
   }
 
   const groupSignals = buildGroupLiveSignals(modelItems);
+  const summaryGroups = extractGroupedQuotaSummary({ quotaSummaryResp, us }, nowSec);
 
-  // Pick account-level weekly signal (only priority >= 2 and never a per-model 7d entry)
+  // Pick account-level weekly signal (only priority >= 2 and never a per-model 7d entry or 3p/claude bucket)
   const pickAccountWeekly = () => {
     const cands = items.filter((x) => {
       if (x.window !== '1w') return false;
       if (!x.next_reset_ts && x.used_pct == null) return false;
       if ((x.priority ?? 1) <= 1) return false;
-      if (/argon|neon|hydrogen|carbon|flash|claude|oss/i.test(`${x.label || ''} ${x.model_id || ''}`)) return false;
+      if (/argon|neon|hydrogen|carbon|flash|claude|oss|3p|gpt/i.test(`${x.label || ''} ${x.model_id || ''}`)) return false;
       return true;
     });
     if (!cands.length) return null;
@@ -507,11 +544,22 @@ async function fetchLiveQuota(force = false) {
     return cands[0];
   };
 
+  for (const gid of ['gemini', 'claude']) {
+    if (!groupSignals[gid].families.length && summaryGroups[gid].families.length) {
+      groupSignals[gid].families = summaryGroups[gid].families;
+    }
+    if (summaryGroups[gid].live5h) groupSignals[gid].live5h = summaryGroups[gid].live5h;
+    if (summaryGroups[gid].live1w) groupSignals[gid].live1w = summaryGroups[gid].live1w;
+  }
+  if (!groupSignals.gemini.live1w) {
+    groupSignals.gemini.live1w = pickAccountWeekly();
+  }
+
   const result = {
-    available: items.length > 0,
+    available: items.length > 0 || Boolean(groupSignals.gemini.live5h || groupSignals.gemini.live1w),
     plan: planName,
     group_signals: groupSignals,
-    detected_weekly: pickAccountWeekly(),
+    detected_weekly: groupSignals.gemini.live1w,
     models: modelItems.slice(0, 40),
   };
   liveQuotaCache = { fetchedAt: Date.now(), data: result };
@@ -579,9 +627,9 @@ async function getQuota(forceLive = false) {
 
   const specs = [
     buildSpec('gemini-5h', 18000, gs.gemini?.live5h || null, geminiFilter),
-    buildSpec('gemini-1w', 604800, live.detected_weekly || null, geminiFilter),
+    buildSpec('gemini-1w', 604800, gs.gemini?.live1w || live.detected_weekly || null, geminiFilter),
     buildSpec('claude-5h', 18000, gs.claude?.live5h || null, claudeFilter),
-    buildSpec('claude-1w', 604800, null, claudeFilter),
+    buildSpec('claude-1w', 604800, gs.claude?.live1w || null, claudeFilter),
   ];
 
   const { cmd, pre } = await findPython();
